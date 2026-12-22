@@ -57,7 +57,7 @@ jobs:
       - name: Build image
         run: docker build --build-arg GIT_SHA=${{ github.sha }} -t medishield-${{ matrix.service }}:${{ github.sha }} ./${{ matrix.service }}
       - name: Trivy image scan (fails on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: medishield-${{ matrix.service }}:${{ github.sha }}
           severity: CRITICAL
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Trivy config scan (Terraform, Helm, Dockerfiles)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
