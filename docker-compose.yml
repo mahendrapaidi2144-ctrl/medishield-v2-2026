@@ -1,0 +1,76 @@
+# MediShield v2 - DataQuaint Academy teaching project
+# Run:   cp .env.example .env   (optional: add GEMINI_API_KEY and SLACK_WEBHOOK_URL)
+#        docker compose up --build -d
+# Portal http://localhost:8080 | API docs http://localhost:8000/docs
+# Prometheus http://localhost:9090 | Alertmanager http://localhost:9093 | Grafana http://localhost:3000
+name: medishield
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: medishield
+      POSTGRES_USER: medishield
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medishield-local}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medishield -d medishield"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    image: medishield-api:local
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://medishield:${POSTGRES_PASSWORD:-medishield-local}@db:5432/medishield
+      CLOUD_TARGET: local
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      REVIEWER_API_KEY: ${REVIEWER_API_KEY:-change-me}
+      CHAOS_ERROR_RATE: ${CHAOS_ERROR_RATE:-0}
+      CHAOS_LATENCY_MS: ${CHAOS_LATENCY_MS:-0}
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: ./web
+    image: medishield-web:local
+    ports: ["8080:8080"]
+    environment:
+      API_UPSTREAM: api:8000
+    depends_on: [api]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on: [api]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    ports: ["9093:9093"]
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/T000/B000/not-set}
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.tmpl.yml:/config/alertmanager.tmpl.yml:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - sed "s|SLACK_WEBHOOK_URL|$${SLACK_WEBHOOK_URL}|" /config/alertmanager.tmpl.yml > /tmp/alertmanager.yml
+        && exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/tmp/am
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/medishield.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+
+volumes:
+  dbdata:

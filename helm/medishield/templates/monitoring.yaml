@@ -1,0 +1,24 @@
+{{- if .Values.monitoring.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "ms.name" . }}-api
+  labels:
+    release: {{ .Values.monitoring.releaseLabel }}
+    {{- include "ms.labels" . | nindent 4 }}
+spec:
+  selector: { matchLabels: { app: {{ include "ms.name" . }}-api } }
+  endpoints: [{ port: http, path: /metrics, interval: 15s }]
+{{- end }}
+{{- if .Values.monitoring.prometheusRule }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "ms.name" . }}-alerts
+  labels:
+    release: {{ .Values.monitoring.releaseLabel }}
+    {{- include "ms.labels" . | nindent 4 }}
+spec:
+{{ .Files.Get "files/alerts.yml" | indent 2 }}
+{{- end }}

@@ -1,0 +1,29 @@
+# Day 3: helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace \
+#          -f monitoring/k8s/kube-prometheus-values.yaml --set-string alertmanager.config.global.slack_api_url="$SLACK_WEBHOOK_URL"
+grafana:
+  adminPassword: admin          # change for anything beyond class
+  service: { type: LoadBalancer }
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    resources: { requests: { cpu: 200m, memory: 512Mi } }
+alertmanager:
+  config:
+    global:
+      slack_api_url: ""         # set with --set-string, never commit the webhook
+    route:
+      receiver: slack
+      group_by: [alertname]
+      group_wait: 10s
+      repeat_interval: 1h
+      routes:
+        - receiver: "null"
+          matchers: [alertname = "Watchdog"]
+    receivers:
+      - name: "null"
+      - name: slack
+        slack_configs:
+          - channel: "#medishield-alerts"
+            send_resolved: true
+            title: '{{ .CommonLabels.alertname }} ({{ .Status }})'
+            text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'

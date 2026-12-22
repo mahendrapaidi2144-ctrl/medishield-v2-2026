@@ -1,0 +1,15 @@
+# SLACK_WEBHOOK_URL is replaced at start-up from the environment (see docker-compose.yml)
+route:
+  receiver: slack
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+receivers:
+  - name: slack
+    slack_configs:
+      - api_url: "SLACK_WEBHOOK_URL"
+        channel: "#medishield-alerts"
+        send_resolved: true
+        title: '{{ if eq .Status "firing" }}:rotating_light:{{ else }}:white_check_mark:{{ end }} {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }}. {{ .Annotations.description }}{{ "\n" }}{{ end }}'

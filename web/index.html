@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MediShield | Claims portal</title><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>MediShield</h1><a href="index.html">Patient portal</a><a href="reviewer.html">Reviewer desk</a>
+<span class="brand">DataQuaint Academy teaching project</span></header>
+<main>
+<div class="card"><h2>Submit a claim</h2><p class="muted">Upload your doctor-visit report (.txt or .pdf). Our AI reviewer checks it against your policy. <span id="engine"></span></p>
+<div class="grid">
+<div><label>Patient name</label><input id="name" value="Ravi Kumar"></div>
+<div><label>Policy number</label><select id="policy"></select></div>
+<div><label>Hospital</label><input id="hospital" value="Apollo Hospitals, Hyderabad"></div>
+<div><label>Treatment date</label><input id="tdate" type="date"></div>
+<div><label>Claim amount (INR)</label><input id="amount" type="number" value="18500"></div>
+<div><label>Doctor-visit report</label><input id="file" type="file" accept=".txt,.pdf"></div>
+</div>
+<button onclick="send()">Submit claim</button><div id="result"></div></div>
+<div class="card"><h2>Your recent claims</h2><table><thead><tr><th>Claim</th><th>Patient</th><th>Amount</th><th>Status</th><th>Reason</th><th>Engine</th></tr></thead><tbody id="list"></tbody></table></div>
+</main>
+<script src="app.js"></script>
+<script>
+document.getElementById('tdate').value=new Date().toISOString().slice(0,10);
+async function send(){
+  const f=document.getElementById('file').files[0]; if(!f){alert('Choose a report file first');return;}
+  const fd=new FormData();
+  fd.append('patient_name',val('name'));fd.append('policy_number',val('policy'));fd.append('hospital',val('hospital'));
+  fd.append('treatment_date',val('tdate'));fd.append('claim_amount',val('amount'));fd.append('report',f);
+  const res=await fetch('/api/claims',{method:'POST',body:fd});const c=await res.json();
+  document.getElementById('result').innerHTML=res.ok
+    ?`<p>Claim <b>${esc(c.id)}</b>: <span class="${esc(c.status)}">${esc(c.status)}</span>. ${esc(c.reason)} <span class="muted">(engine: ${esc(c.engine)}, confidence ${c.confidence})</span></p>`
+    :`<p class="REJECTED">Error ${res.status}: ${esc(JSON.stringify(c.detail))}</p>`;
+  load();
+}
+async function load(){
+  const claims=await (await fetch('/api/claims')).json();
+  document.getElementById('list').innerHTML=claims.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.patient_name)}</td><td>₹${c.claim_amount.toLocaleString('en-IN')}</td><td class="${esc(c.status)}">${esc(c.status)}</td><td>${esc(c.reason)}</td><td>${esc(c.engine)}</td></tr>`).join('')||'<tr><td colspan="6">No claims yet</td></tr>';
+}
+async function init(){
+  const pols=await (await fetch('/api/policies')).json();
+  document.getElementById('policy').innerHTML=pols.map(p=>`<option value="${esc(p.policy_number)}">${esc(p.policy_number)} - ${esc(p.holder_name)} (${esc(p.plan)}, ${esc(p.status)})</option>`).join('');
+  const v=await (await fetch('/api/version')).json();
+  document.getElementById('engine').textContent=`AI engine: ${v.ai_engine}${v.ai_model?' ('+v.ai_model+')':''}, version ${v.version}`;
+  load();
+}
+init();
+</script></body></html>

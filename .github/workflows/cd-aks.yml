@@ -1,0 +1,39 @@
+# MediShield CD: deploy an image tag to AKS with Helm (run by hand from the Actions tab)
+name: cd-aks
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to deploy (git SHA from the ci run, or latest)"
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production   # add a required reviewer on this environment for an approval gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with: { creds: "${{ secrets.AZURE_CREDENTIALS }}" }
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+      - uses: azure/setup-helm@v4
+      - name: Helm deploy
+        run: |
+          helm upgrade --install medishield ./helm/medishield \
+            --namespace medishield --create-namespace \
+            -f helm/medishield/values-aks.yaml \
+            --set image.registry=${{ secrets.ACR_LOGIN_SERVER }} \
+            --set image.tag=${{ inputs.image_tag }} \
+            --wait --timeout 5m
+      - name: Smoke test
+        run: |
+          kubectl -n medishield rollout status deploy/medishield-api
+          kubectl -n medishield get svc medishield-web

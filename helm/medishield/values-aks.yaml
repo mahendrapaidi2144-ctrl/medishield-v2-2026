@@ -1,0 +1,10 @@
+# helm upgrade --install medishield ./helm/medishield -n medishield -f helm/medishield/values-aks.yaml --set image.tag=<sha>
+cloudTarget: azure
+image:
+  registry: REPLACE_ACR_NAME.azurecr.io
+secrets:
+  mode: sealed
+  sealed:
+    geminiApiKey: "PASTE_KUBESEAL_OUTPUT"
+    reviewerApiKey: "PASTE_KUBESEAL_OUTPUT"
+    postgresPassword: "PASTE_KUBESEAL_OUTPUT"

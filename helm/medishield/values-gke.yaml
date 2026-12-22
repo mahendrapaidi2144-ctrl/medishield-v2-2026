@@ -1,0 +1,9 @@
+# Day 3 bonus: same chart on GKE
+cloudTarget: gcp
+image:
+  registry: asia-south1-docker.pkg.dev/REPLACE_GCP_PROJECT/medishield
+api:
+  replicas: 1
+  autoscaling: { enabled: false }
+web:
+  replicas: 1

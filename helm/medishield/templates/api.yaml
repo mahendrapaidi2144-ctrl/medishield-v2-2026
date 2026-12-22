@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ms.name" . }}-api
+  labels: {{- include "ms.labels" . | nindent 4 }}
+data:
+  CLOUD_TARGET: {{ .Values.cloudTarget | quote }}
+  APP_VERSION: {{ .Chart.AppVersion | quote }}
+  GEMINI_MODEL: {{ .Values.api.geminiModel | quote }}
+  AI_MIN_CONFIDENCE: {{ .Values.api.minConfidence | quote }}
+  HIGH_VALUE_LIMIT_INR: {{ .Values.api.highValueLimitInr | quote }}
+  CHAOS_ERROR_RATE: {{ .Values.api.chaosErrorRate | quote }}
+  CHAOS_LATENCY_MS: {{ .Values.api.chaosLatencyMs | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ms.name" . }}-api
+  labels: {{- include "ms.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector: { matchLabels: { app: {{ include "ms.name" . }}-api } }
+  template:
+    metadata:
+      labels: { app: {{ include "ms.name" . }}-api }
+      annotations:
+        checksum/config: {{ .Values.api | toJson | sha256sum }}
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: api
+          image: {{ include "ms.image" (dict "root" . "name" "medishield-api") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom: [{ configMapRef: { name: {{ include "ms.name" . }}-api } }]
+          env:
+            - name: GIT_SHA
+              value: {{ .Values.image.tag | quote }}
+            - name: GEMINI_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ include "ms.secretName" . }}, key: GEMINI_API_KEY } }
+            - name: REVIEWER_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ include "ms.secretName" . }}, key: REVIEWER_API_KEY } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "ms.secretName" . }}, key: POSTGRES_PASSWORD } }
+            - name: DATABASE_URL
+              value: "postgresql+psycopg://{{ .Values.postgres.user }}:$(POSTGRES_PASSWORD)@{{ include "ms.name" . }}-db:5432/{{ .Values.postgres.database }}"
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ms.name" . }}-api
+  labels: {{- include "ms.labels" . | nindent 4 }}
+    app: {{ include "ms.name" . }}-api
+spec:
+  selector: { app: {{ include "ms.name" . }}-api }
+  ports: [{ port: 8000, targetPort: http, name: http }]
+{{- if .Values.api.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "ms.name" . }}-api
+  labels: {{- include "ms.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ include "ms.name" . }}-api }
+  minReplicas: {{ .Values.api.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.api.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.api.autoscaling.targetCPU }} } }
+{{- end }}

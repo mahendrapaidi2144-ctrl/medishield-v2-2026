@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ms.name" . }}-web
+  labels: {{- include "ms.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector: { matchLabels: { app: {{ include "ms.name" . }}-web } }
+  template:
+    metadata:
+      labels: { app: {{ include "ms.name" . }}-web }
+    spec:
+      containers:
+        - name: web
+          image: {{ include "ms.image" (dict "root" . "name" "medishield-web") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ containerPort: 8080, name: http }]
+          env:
+            - name: API_UPSTREAM
+              value: "{{ include "ms.name" . }}-api:8000"
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ms.name" . }}-web
+  labels: {{- include "ms.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.web.service.type }}
+  selector: { app: {{ include "ms.name" . }}-web }
+  ports: [{ port: {{ .Values.web.service.port }}, targetPort: http, name: http }]

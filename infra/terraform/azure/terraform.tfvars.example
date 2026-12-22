@@ -1,0 +1,5 @@
+subscription_id = "00000000-0000-0000-0000-000000000000"
+prefix          = "medishield"
+location        = "centralindia"
+node_count      = 2
+node_size       = "Standard_B2s"

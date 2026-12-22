@@ -1,0 +1,39 @@
+# Copy of monitoring/prometheus/alerts.yml with a Kubernetes "up" selector
+groups:
+  - name: medishield
+    rules:
+      - alert: MediShieldApiDown
+        expr: up{service=~".*medishield.*-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "MediShield API is down"
+          description: "Prometheus cannot scrape the claims API for 1 minute."
+      - alert: MediShieldHighErrorRate
+        expr: |
+          sum(rate(medishield_http_requests_total{status=~"5.."}[2m]))
+            / clamp_min(sum(rate(medishield_http_requests_total[2m])), 0.001) > 0.05
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 5% of MediShield requests are failing"
+          description: "5xx ratio over 2 minutes is {{ $value | humanizePercentage }}."
+      - alert: MediShieldSlowClaimReview
+        expr: histogram_quantile(0.95, sum by (le) (rate(medishield_review_seconds_bucket[5m]))) > 5
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Claim reviews are slow (p95 over 5s)"
+          description: "p95 review time is {{ $value | humanizeDuration }}."
+      - alert: MediShieldAiFallingBack
+        expr: increase(medishield_ai_fallback_total[10m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: "Gemini keeps failing, the rule engine is reviewing claims"
+          description: "Check the Gemini key, quota and model name."
+      - alert: MediShieldManualQueueBuilding
+        expr: medishield_manual_review_queue > 10
+        for: 5m
+        labels: { severity: info }
+        annotations:
+          summary: "More than 10 claims wait for a human reviewer"

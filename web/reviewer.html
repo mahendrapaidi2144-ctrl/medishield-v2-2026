@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MediShield | Reviewer desk</title><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>MediShield</h1><a href="index.html">Patient portal</a><a href="reviewer.html">Reviewer desk</a>
+<span class="brand">DataQuaint Academy teaching project</span></header>
+<main>
+<div class="card"><h2>Today at a glance</h2><div class="stats" id="stats"></div></div>
+<div class="card"><h2>Manual review queue</h2>
+<label>Reviewer key (REVIEWER_API_KEY)</label><input id="key" type="password" placeholder="change-me in the local demo">
+<table><thead><tr><th>Claim</th><th>Patient</th><th>Policy</th><th>Amount</th><th>Why</th><th>Decide</th></tr></thead><tbody id="queue"></tbody></table></div>
+</main>
+<script src="app.js"></script>
+<script>
+async function load(){
+  const s=await (await fetch('/api/stats')).json();
+  document.getElementById('stats').innerHTML=['APPROVED','REJECTED','MANUAL_REVIEW'].map(k=>`<div class="stat"><span class="${k}">${k.replace('_',' ')}</span><b>${s[k]?s[k].count:0}</b><span class="muted">₹${(s[k]?s[k].amount:0).toLocaleString('en-IN')}</span></div>`).join('');
+  const q=await (await fetch('/api/claims?status=MANUAL_REVIEW')).json();
+  document.getElementById('queue').innerHTML=q.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.patient_name)}</td><td>${esc(c.policy_number)}</td><td>₹${c.claim_amount.toLocaleString('en-IN')}</td><td>${esc(c.flags||c.reason)}</td>
+  <td><button onclick="decide('${esc(c.id)}','APPROVED')">Approve</button> <button class="secondary" onclick="decide('${esc(c.id)}','REJECTED')">Reject</button></td></tr>`).join('')||'<tr><td colspan="6">Queue is empty</td></tr>';
+}
+async function decide(id,decision){
+  const res=await fetch(`/api/claims/${id}/decision`,{method:'POST',headers:{'Content-Type':'application/json','X-Reviewer-Key':val('key')},body:JSON.stringify({decision,reviewer:'desk'})});
+  if(!res.ok){const e=await res.json();alert('Error '+res.status+': '+e.detail);} load();
+}
+load();
+</script></body></html>

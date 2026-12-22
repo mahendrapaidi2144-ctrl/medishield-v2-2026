@@ -1,0 +1,54 @@
+# Values for MediShield. Override per cloud with -f values-aks.yaml / values-gke.yaml
+image:
+  registry: ""            # e.g. medishieldacr.azurecr.io  or  asia-south1-docker.pkg.dev/<project>/medishield
+  tag: "latest"           # CI sets this to the git SHA
+  pullPolicy: IfNotPresent
+
+cloudTarget: azure        # shown on /version
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
+  geminiModel: gemini-2.5-flash
+  minConfidence: "0.6"
+  highValueLimitInr: "100000"
+  chaosErrorRate: "0"     # Day 3: set to 0.5 to make the error-rate alert fire
+  chaosLatencyMs: "0"
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPU: 70
+
+web:
+  replicas: 2
+  service:
+    type: LoadBalancer    # public IP from Azure / GCP load balancer
+    port: 80
+
+postgres:
+  enabled: true           # in-cluster Postgres for class. Production: Azure Database for PostgreSQL / Cloud SQL
+  image: postgres:16-alpine
+  storage: 2Gi
+  database: medishield
+  user: medishield
+
+# Secrets: GEMINI_API_KEY, REVIEWER_API_KEY, POSTGRES_PASSWORD
+secrets:
+  mode: plain             # plain = Kubernetes Secret from the values below (local testing only)
+                          # sealed = SealedSecret, values below are the ENCRYPTED strings from kubeseal
+  plain:
+    geminiApiKey: ""
+    reviewerApiKey: change-me
+    postgresPassword: medishield-local
+  sealed:
+    geminiApiKey: ""
+    reviewerApiKey: ""
+    postgresPassword: ""
+
+monitoring:
+  serviceMonitor: false   # Day 3: true once kube-prometheus-stack is installed
+  prometheusRule: false
+  releaseLabel: monitoring  # must match the kube-prometheus-stack release name
